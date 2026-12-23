@@ -45,10 +45,14 @@ export async function scanRecent(sqlite,{blocks=10,get=explorer}={}){
 export function coverage(sqlite){const r=sqlite.prepare('SELECT COUNT(*) blocks,MIN(height) firstHeight,MAX(height) lastHeight,MIN(time) firstTime,MAX(time) lastTime,SUM(tx_count) transactions FROM intel_blocks').get();return r}
 export function intelligenceSnapshot(sqlite,{now=Math.floor(Date.now()/1000)}={}){
  const c=coverage(sqlite),since=now-30*86400;
- const large=sqlite.prepare(`SELECT f.address,SUM(f.received-f.spent) netSats,SUM(f.received) receivedSats,SUM(f.spent) spentSats,COUNT(*) txCount,MAX(f.time) lastTime FROM intel_flows f JOIN intel_txs t ON t.txid=f.txid WHERE f.time>=? AND t.coinbase=0 GROUP BY f.address HAVING netSats>0 ORDER BY netSats DESC LIMIT 30`).all(since);
- const leaders=large.map(r=>({...r,evidence:sqlite.prepare('SELECT txid,received,spent,time FROM intel_flows WHERE address=? AND time>=? ORDER BY received-spent DESC LIMIT 5').all(r.address,since),attribution:sqlite.prepare('SELECT entity,confidence,source_url FROM addresses WHERE address=?').get(r.address)||null}));
+ const windows={};
+ for(const days of [1,7,30,90]){
+  const start=now-days*86400;
+  const large=sqlite.prepare(`SELECT f.address,SUM(f.received-f.spent) netSats,SUM(f.received) receivedSats,SUM(f.spent) spentSats,COUNT(*) txCount,MAX(f.time) lastTime FROM intel_flows f JOIN intel_txs t ON t.txid=f.txid WHERE f.time>=? AND t.coinbase=0 GROUP BY f.address HAVING netSats>0 ORDER BY netSats DESC LIMIT 30`).all(start);
+  windows[days]=large.map(r=>({...r,evidence:sqlite.prepare('SELECT txid,received,spent,time FROM intel_flows WHERE address=? AND time>=? ORDER BY received-spent DESC LIMIT 5').all(r.address,start),attribution:sqlite.prepare('SELECT entity,confidence,source_url FROM addresses WHERE address=?').get(r.address)||null}));
+ }
  const exchange=sqlite.prepare(`SELECT a.entity,SUM(f.received) inflowSats,SUM(f.spent) outflowSats,COUNT(DISTINCT f.txid) txCount FROM intel_flows f JOIN addresses a ON a.address=f.address JOIN intel_txs t ON t.txid=f.txid WHERE f.time>=? AND t.coinbase=0 AND (lower(a.entity) LIKE '%exchange%' OR a.entity IN ('Coinbase','Binance','NonKYC','SafeTrade','Neoxa')) GROUP BY a.entity ORDER BY inflowSats+outflowSats DESC LIMIT 20`).all(since);
  const recent=sqlite.prepare('SELECT txid,height,time,input_count,output_count FROM intel_txs WHERE coinbase=0 AND time>=? ORDER BY height DESC LIMIT 500').all(since);
- const rewards=sqlite.prepare('SELECT COUNT(*) blocks,COALESCE(SUM(f.received),0) sats FROM intel_flows f JOIN intel_txs t ON t.txid=f.txid WHERE t.coinbase=1 AND f.time>=?').get(now-86400);
- return {generatedAt:now,scope:'Indexed XBT blocks only; address totals are observed net flow, not verified holdings or common-owner clusters.',coverage:c,leaders,exchange,recent,rewards24h:rewards};
+ const rewards=sqlite.prepare('SELECT COUNT(DISTINCT t.height) blocks,COALESCE(SUM(f.received),0) sats FROM intel_flows f JOIN intel_txs t ON t.txid=f.txid WHERE t.coinbase=1 AND f.time>=?').get(now-86400);
+ return {generatedAt:now,scope:'Indexed XBT blocks only; address totals are observed net flow, not verified holdings or common-owner clusters.',coverage:c,windows,exchange,recent,rewards24h:rewards};
 }
