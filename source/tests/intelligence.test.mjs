@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {indexBlock,intelligenceSnapshot,maturityAt,scanRecent,transactionFlows} from '../lib/intelligence.mjs';
+import {attributionScore,indexBlock,intelligenceSnapshot,maturityAt,scanRecent,transactionFlows} from '../lib/intelligence.mjs';
 
 const hash='a'.repeat(64),txid='b'.repeat(64),address='bc1qrecipient',sender='bc1qsender';
 function database(){const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../migrations/0007_intelligence.sql',import.meta.url),'utf8'));db.exec('CREATE TABLE addresses(address TEXT PRIMARY KEY,entity TEXT,confidence TEXT,source_url TEXT)');return db}
@@ -12,3 +12,4 @@ test('index commits complete blocks and reports observed flow without implying o
 test('incomplete explorer page does not advance checkpoint',async()=>{const db=database();await assert.rejects(indexBlock(db,987210,{get:async path=>path.endsWith('/txs/0')?[]:fixture(path)}),/Incomplete/);assert.equal(db.prepare('SELECT COUNT(*) n FROM intel_blocks').get().n,0);db.close()});
 test('scan resumes at newest block and then backfills older heights',async()=>{const db=database();const result=await scanRecent(db,{blocks:1,get:async path=>fixture(path)});assert.equal(result.coverage.blocks,1);assert.equal(result.coverage.firstHeight,987210);db.close()});
 test('current long maturity uses the mining height',()=>{assert.deepEqual(maturityAt(979919,1797991182),{requiredBlocks:25920,spendHeight:1005839});assert.equal(maturityAt(979918,1797991182),null);assert.equal(maturityAt(987210,1819756800),null)});
+test('attribution evidence scores do not invent scores for unknown owners',()=>{assert.equal(attributionScore(null),null);assert.equal(attributionScore({confidence:'Public registry',source_url:'https://example.test'}),60);assert.equal(attributionScore({confidence:'Cluster attribution',source_url:'https://example.test'}),30)});

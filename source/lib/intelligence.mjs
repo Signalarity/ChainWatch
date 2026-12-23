@@ -3,6 +3,7 @@ export const XBT_API='https://mempool.guide/api';
 // The rolling rule begins at 979919; RDTS expiry is 2027-09-01 UTC.
 export const LONG_MATURITY_START=979919,LONG_MATURITY_BLOCKS=180*144,RDTS_EXPIRY=1819756800;
 export function maturityAt(height,parentMedianTime){if(height<LONG_MATURITY_START)return null;if(parentMedianTime>=RDTS_EXPIRY)return null;return {requiredBlocks:LONG_MATURITY_BLOCKS,spendHeight:height+LONG_MATURITY_BLOCKS}}
+export function attributionScore(attribution){if(!attribution?.source_url)return null;return attribution.confidence==='Public registry'?60:attribution.confidence==='Cluster attribution'?30:null}
 export async function explorer(path,{base=XBT_API,fetcher=fetch}={}){
  const response=await fetcher(base+path,{signal:AbortSignal.timeout(20000)});
  if(!response.ok)throw Error(`XBT explorer HTTP ${response.status} for ${path}`);
@@ -57,7 +58,7 @@ export function intelligenceSnapshot(sqlite,{now=Math.floor(Date.now()/1000)}={}
  for(const days of [1,7,30,90]){
   const start=now-days*86400;
   const large=sqlite.prepare(`SELECT f.address,SUM(f.received-f.spent) netSats,SUM(f.received) receivedSats,SUM(f.spent) spentSats,COUNT(*) txCount,MAX(f.time) lastTime FROM intel_flows f JOIN intel_txs t ON t.txid=f.txid WHERE f.time>=? AND t.coinbase=0 GROUP BY f.address HAVING netSats>0 ORDER BY netSats DESC LIMIT 30`).all(start);
-  windows[days]=large.map(r=>({...r,evidence:sqlite.prepare('SELECT f.txid,f.received,f.spent,f.time,t.input_count inputCount,t.output_count outputCount FROM intel_flows f JOIN intel_txs t ON t.txid=f.txid WHERE f.address=? AND f.time>=? ORDER BY f.received-f.spent DESC LIMIT 5').all(r.address,start),consolidationLike:sqlite.prepare('SELECT COUNT(*) n FROM intel_flows f JOIN intel_txs t ON t.txid=f.txid WHERE f.address=? AND f.time>=? AND f.received>f.spent AND t.input_count>=5 AND t.output_count=1').get(r.address,start).n,attribution:sqlite.prepare('SELECT entity,confidence,source_url FROM addresses WHERE address=?').get(r.address)||null}));
+  windows[days]=large.map(r=>{const attribution=sqlite.prepare('SELECT entity,confidence,source_url FROM addresses WHERE address=?').get(r.address)||null;return {...r,evidence:sqlite.prepare('SELECT f.txid,f.received,f.spent,f.time,t.input_count inputCount,t.output_count outputCount FROM intel_flows f JOIN intel_txs t ON t.txid=f.txid WHERE f.address=? AND f.time>=? ORDER BY f.received-f.spent DESC LIMIT 5').all(r.address,start),consolidationLike:sqlite.prepare('SELECT COUNT(*) n FROM intel_flows f JOIN intel_txs t ON t.txid=f.txid WHERE f.address=? AND f.time>=? AND f.received>f.spent AND t.input_count>=5 AND t.output_count=1').get(r.address,start).n,attribution,attributionScore:attributionScore(attribution)}});
  }
  const exchange=sqlite.prepare(`SELECT a.entity,SUM(f.received) inflowSats,SUM(f.spent) outflowSats,COUNT(DISTINCT f.txid) txCount FROM intel_flows f JOIN addresses a ON a.address=f.address JOIN intel_txs t ON t.txid=f.txid WHERE f.time>=? AND t.coinbase=0 AND (lower(a.entity) LIKE '%exchange%' OR a.entity IN ('Coinbase','Binance','NonKYC','SafeTrade','Neoxa')) GROUP BY a.entity ORDER BY inflowSats+outflowSats DESC LIMIT 20`).all(since);
  const recent=sqlite.prepare('SELECT txid,height,time,input_count,output_count FROM intel_txs WHERE coinbase=0 AND time>=? ORDER BY height DESC LIMIT 500').all(since);
