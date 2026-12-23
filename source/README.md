@@ -147,6 +147,11 @@ then backfills older blocks without re-fetching completed heights. Run
 local JSON summary. The dashboard reads `data/intelligence.json` from the same
 GitHub Pages publication. The snapshot includes its exact block range.
 
+The read-only market worker polls NonKYC's current `XBT_USDT` public ticker,
+order book, and recent trades every two minutes. `market-scan` collects one
+sample manually, and `market-report` prints the local summary. Public market
+data is published in `data/market.json`; no API key is used.
+
 Address rankings show observed inflows in indexed blocks, including possible
 change and internal consolidations. They do not claim verified accumulation or
 owner-level clusters. See [the methodology](docs/intelligence-methodology.md)

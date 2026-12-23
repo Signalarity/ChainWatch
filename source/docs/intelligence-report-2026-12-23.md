@@ -20,7 +20,7 @@ The existing watchlist recorded a 7,569.628 XBT-equivalent pre-fork input at a p
 
 In the covered 24-hour sample, 135 indexed blocks issued 422.07371791 XBT in coinbase outputs, including fees. Mainnet's 25,920-block rolling long maturity begins at height 979,919, so the first covered reward unlocks at height 1,005,839. At XBT tip 987,213 that is 18,626 blocks away; a calendar date would require a block-time forecast. No sampled recent reward is currently spendable. This is a rule-based statement, not a forecast of miner selling.
 
-The new index found exact-address activity for Binance and HashKey but no verified NonKYC, SafeTrade, or Neoxa wallet in its covered range. No exchange-wide netflow conclusion follows. NonKYC's publicly documented API returned `{}` for the BTCB2 order book during this check and HTTP 404 for historical trades, so claims about aggressive buying, replenishment, wash trading, or price causation would be unsupported.
+The new index found exact-address activity for Binance and HashKey but no verified NonKYC, SafeTrade, or Neoxa wallet in its covered range. No exchange-wide netflow conclusion follows. A later API check established that NonKYC now uses `XBT_USDT`; the old `BTCB2_USDT` symbol returns empty data. At 2026-12-23 02:21 UTC, its public ticker reported $257.68 last, $257.54 bid, $258 ask and 2,790.9866 XBT 24-hour base volume. The collected book had 0.0329 XBT bids and 0.7945 XBT asks within 1% of midpoint. This is one exchange-reported snapshot, so it cannot establish persistent buying, replenishment, wash trading, or price causation. Continued collection will enable a rolling liquidity baseline.
 
 ## Next evidence needed
 

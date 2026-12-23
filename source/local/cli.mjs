@@ -9,6 +9,7 @@ import {createXbtValidator} from './xbt-validation.mjs';
 import {isSplit} from './public-data.mjs';
 import {exportSnapshot} from './export.mjs';
 import {scanRecent,intelligenceSnapshot} from '../lib/intelligence.mjs';
+import {collectMarket,marketSnapshot} from '../lib/market.mjs';
 const args=process.argv.slice(2),ci=args.indexOf('--config');const config=loadConfig(ci>=0?args.splice(ci,2)[1]:undefined),command=args.shift();
 const db=openDatabase(config.database),monitor=createMonitor(db.d1);await monitor.initialize();
 try{
@@ -30,5 +31,7 @@ try{
  else if(command==='status'){console.log(JSON.stringify({addresses:db.sqlite.prepare('SELECT COUNT(*) n FROM addresses').get().n,jobs:db.sqlite.prepare('SELECT COUNT(*) jobs,SUM(done) completed,SUM(pages) pages FROM jobs').get(),meta:db.sqlite.prepare("SELECT key,value FROM meta WHERE key IN ('last_scan','last_error','scan_metrics')").all()}))}
  else if(command==='intel-scan'){const blocks=Number(args.shift()||10);console.log(JSON.stringify(await scanRecent(db.sqlite,{blocks})));exportSnapshot(db.sqlite,config.outputDir)}
  else if(command==='intel-report'){console.log(JSON.stringify(intelligenceSnapshot(db.sqlite),null,2))}
- else throw Error('Commands: import FILE, import-results FILE, scan, replay, export, status, intel-scan [blocks], intel-report');
+ else if(command==='market-scan'){console.log(JSON.stringify(await collectMarket(db.sqlite)));exportSnapshot(db.sqlite,config.outputDir)}
+ else if(command==='market-report'){console.log(JSON.stringify(marketSnapshot(db.sqlite),null,2))}
+ else throw Error('Commands: import FILE, import-results FILE, scan, replay, export, status, intel-scan [blocks], intel-report, market-scan, market-report');
 }finally{db.close()}

@@ -12,6 +12,7 @@ import {createRequestGate} from '../lib/request-gate.mjs';
 import {ExplorerError} from '../lib/collector.mjs';
 import {runConcurrentLoops} from './loops.mjs';
 import {scanRecent} from '../lib/intelligence.mjs';
+import {collectMarket} from '../lib/market.mjs';
 const args=process.argv.slice(2),at=args.indexOf('--config'),config=loadConfig(at>=0?args[at+1]:undefined),db=openDatabase(config.database);
 let monitor;
 const remote=createRequestGate((...args)=>monitor.remote(...args),{minInterval:500,maxConcurrent:2,beforeRequest(){
@@ -48,5 +49,9 @@ async function intelligence(){
  try{const result=await scanRecent(db.sqlite,{blocks:Math.max(1,Math.min(20,config.intelBlocksPerBatch||5))});console.log(JSON.stringify({intelligence:result}));return Math.max(30000,(config.intelIntervalSeconds||60)*1000)}
  catch(e){console.error(JSON.stringify({intelligenceError:e.message}));return 120000}
 }
-try{await runConcurrentLoops([discovery,replay,snapshots,intelligence],{controller});}
+async function market(){
+ try{console.log(JSON.stringify({market:await collectMarket(db.sqlite)}));return 120000}
+ catch(e){console.error(JSON.stringify({marketError:e.message}));return 300000}
+}
+try{await runConcurrentLoops([discovery,replay,snapshots,intelligence,market],{controller});}
 finally{exportSnapshot(db.sqlite,config.outputDir);server?.close();db.close();}
