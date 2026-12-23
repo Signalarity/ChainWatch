@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {indexBlock,intelligenceSnapshot,maturityAt,scanRecent,transactionFlows} from '../lib/intelligence.mjs';
+
+const hash='a'.repeat(64),txid='b'.repeat(64),address='bc1qrecipient',sender='bc1qsender';
+function database(){const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../migrations/0007_intelligence.sql',import.meta.url),'utf8'));db.exec('CREATE TABLE addresses(address TEXT PRIMARY KEY,entity TEXT,confidence TEXT,source_url TEXT)');return db}
+function fixture(path){if(path==='/blocks/tip/height')return '987210';if(path==='/block-height/987210')return hash;if(path==='/block/'+hash)return {id:hash,height:987210,timestamp:1797991182,tx_count:2,difficulty:100};if(path===`/block/${hash}/txs/0`)return [{txid:'c'.repeat(64),vin:[{is_coinbase:true}],vout:[{scriptpubkey_address:'bc1qminer',value:312500000}]},{txid,vin:[{prevout:{scriptpubkey_address:sender,value:10000000000}}],vout:[{scriptpubkey_address:address,value:5600000000},{scriptpubkey_address:sender,value:4399999000}],fee:1000}];throw Error('unexpected '+path)}
+test('address flow nets same-address change and retains transaction evidence',()=>{const rows=transactionFlows(fixture(`/block/${hash}/txs/0`)[1],987210,1797991182);assert.equal(rows.find(r=>r.address===sender).received,4399999000);assert.equal(rows.find(r=>r.address===sender).spent,10000000000)});
+test('index commits complete blocks and reports observed flow without implying ownership',async()=>{const db=database();await indexBlock(db,987210,{get:async path=>fixture(path)});const report=intelligenceSnapshot(db,{now:1797991200});assert.equal(report.coverage.blocks,1);assert.equal(report.windows[30][0].address,address);assert.equal(report.windows[30][0].netSats,5600000000);assert.equal(report.windows[30][0].evidence[0].txid,txid);assert.equal(report.windows[30][0].consolidationLike,0);assert.equal(report.rewards24h.blocks,1);db.close()});
+test('incomplete explorer page does not advance checkpoint',async()=>{const db=database();await assert.rejects(indexBlock(db,987210,{get:async path=>path.endsWith('/txs/0')?[]:fixture(path)}),/Incomplete/);assert.equal(db.prepare('SELECT COUNT(*) n FROM intel_blocks').get().n,0);db.close()});
+test('scan resumes at newest block and then backfills older heights',async()=>{const db=database();const result=await scanRecent(db,{blocks:1,get:async path=>fixture(path)});assert.equal(result.coverage.blocks,1);assert.equal(result.coverage.firstHeight,987210);db.close()});
+test('current long maturity uses the mining height',()=>{assert.deepEqual(maturityAt(979919,1797991182),{requiredBlocks:25920,spendHeight:1005839});assert.equal(maturityAt(979918,1797991182),null);assert.equal(maturityAt(987210,1819756800),null)});
