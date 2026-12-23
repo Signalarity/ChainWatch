@@ -45,6 +45,12 @@ export async function scanRecent(sqlite,{blocks=10,get=explorer}={}){
  return {tip,indexed:results.length,first:results.at(0)?.height,last:results.at(-1)?.height,coverage:coverage(sqlite)};
 }
 export function coverage(sqlite){const r=sqlite.prepare('SELECT COUNT(*) blocks,MIN(height) firstHeight,MAX(height) lastHeight,MIN(time) firstTime,MAX(time) lastTime,SUM(tx_count) transactions FROM intel_blocks').get();return r}
+export function anomalySnapshot(sqlite,{now=Math.floor(Date.now()/1000)}={}){
+ const rows=sqlite.prepare('SELECT t.txid,t.height,t.time,t.input_count inputCount,t.output_count outputCount,SUM(f.received) outputSats FROM intel_txs t JOIN intel_flows f ON f.txid=t.txid WHERE t.coinbase=0 AND t.time>=? GROUP BY t.txid ORDER BY outputSats').all(now-7*86400);
+ if(rows.length<1000)return {baseline:'Insufficient covered transactions for a rolling baseline',sample:rows.length,largeTransfers:[]};
+ const cutoff=rows[Math.floor((rows.length-1)*0.995)].outputSats;
+ return {baseline:'Top 0.5% of observed transaction output values in the covered 7-day window',sample:rows.length,p995Sats:cutoff,largeTransfers:rows.filter(r=>r.outputSats>=cutoff).sort((a,b)=>b.outputSats-a.outputSats).slice(0,15)};
+}
 export function intelligenceSnapshot(sqlite,{now=Math.floor(Date.now()/1000)}={}){
  const c=coverage(sqlite),since=now-30*86400;
  const windows={};
@@ -56,6 +62,7 @@ export function intelligenceSnapshot(sqlite,{now=Math.floor(Date.now()/1000)}={}
  const exchange=sqlite.prepare(`SELECT a.entity,SUM(f.received) inflowSats,SUM(f.spent) outflowSats,COUNT(DISTINCT f.txid) txCount FROM intel_flows f JOIN addresses a ON a.address=f.address JOIN intel_txs t ON t.txid=f.txid WHERE f.time>=? AND t.coinbase=0 AND (lower(a.entity) LIKE '%exchange%' OR a.entity IN ('Coinbase','Binance','NonKYC','SafeTrade','Neoxa')) GROUP BY a.entity ORDER BY inflowSats+outflowSats DESC LIMIT 20`).all(since);
  const recent=sqlite.prepare('SELECT txid,height,time,input_count,output_count FROM intel_txs WHERE coinbase=0 AND time>=? ORDER BY height DESC LIMIT 500').all(since);
  const rewards=sqlite.prepare('SELECT COUNT(DISTINCT t.height) blocks,COALESCE(SUM(f.received),0) sats FROM intel_flows f JOIN intel_txs t ON t.txid=f.txid WHERE t.coinbase=1 AND f.time>=?').get(now-86400);
+ const miningPayouts=sqlite.prepare('SELECT f.address,COUNT(DISTINCT t.height) blocks,SUM(f.received) sats FROM intel_flows f JOIN intel_txs t ON t.txid=f.txid WHERE t.coinbase=1 AND t.time>=? GROUP BY f.address ORDER BY blocks DESC LIMIT 10').all(now-7*86400);
  const maturity={rule:'Mainnet rolling long maturity until RDTS expiry; later DCBM requires chain-specific retarget data',startHeight:LONG_MATURITY_START,requiredBlocks:LONG_MATURITY_BLOCKS,firstUnlockHeight:LONG_MATURITY_START+LONG_MATURITY_BLOCKS,coveredRewards:sqlite.prepare('SELECT COUNT(*) n,COALESCE(SUM(tx_count),0) tx_count FROM intel_blocks WHERE height>=?').get(LONG_MATURITY_START),nextIndexedUnlockHeight:c.firstHeight>=LONG_MATURITY_START?c.firstHeight+LONG_MATURITY_BLOCKS:null,remainingBlocks:c.firstHeight>=LONG_MATURITY_START?Math.max(0,c.firstHeight+LONG_MATURITY_BLOCKS-c.lastHeight):null};
- return {generatedAt:now,scope:'Indexed XBT blocks only; address totals are observed net flow, not verified holdings or common-owner clusters.',coverage:c,windows,exchange,recent,rewards24h:rewards,maturity};
+ return {generatedAt:now,scope:'Indexed XBT blocks only; address totals are observed net flow, not verified holdings or common-owner clusters.',coverage:c,windows,exchange,recent,rewards24h:rewards,miningPayouts,maturity,anomalies:anomalySnapshot(sqlite,{now})};
 }

@@ -137,3 +137,18 @@ Publication freezes an allowlisted snapshot before network work and holds a
 process-owned staging lock. Independent exports can continue during a Git push
 without deleting the generation being published. Concurrent publication attempts
 return busy, and stale locks from dead publisher processes can be recovered.
+
+## Recent-block intelligence
+
+The collector now indexes confirmed XBT transaction flows in a separate,
+checkpointed SQLite index. It refreshes the indexed head, catches new blocks,
+then backfills older blocks without re-fetching completed heights. Run
+`node local/cli.mjs intel-scan 20` for a manual batch or `intel-report` for a
+local JSON summary. The dashboard reads `data/intelligence.json` from the same
+GitHub Pages publication. The snapshot includes its exact block range.
+
+Address rankings show observed inflows in indexed blocks, including possible
+change and internal consolidations. They do not claim verified accumulation or
+owner-level clusters. See [the methodology](docs/intelligence-methodology.md)
+and [the December 2026 intelligence report](docs/intelligence-report-2026-12-23.md)
+for evidence, limitations, and transaction links.
