@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {PUBLIC_ADDRESS_FIELDS,PUBLIC_OBSERVATION_FIELDS,pick,safeMessage,addressBucket,isSplit,splitDetail} from './public-data.mjs';
 import {replayFields} from '../lib/replay.mjs';
 import {START,FORK,FORK_HASH,SHARED_HEIGHT,SHARED_HASH} from '../lib/evidence.mjs';
+import {intelligenceSnapshot} from '../lib/intelligence.mjs';
 function json(file,value){mkdirSync(resolve(file,'..'),{recursive:true});const tmp=file+'.tmp';writeFileSync(tmp,JSON.stringify(value)+'\n');renameSync(tmp,file)}
 function hash(value){return createHash('sha256').update(value).digest('hex').slice(0,24)}
 export function exportSnapshot(sqlite,outputDir,{now=Date.now()}={}){
@@ -36,6 +37,7 @@ export function exportSnapshot(sqlite,outputDir,{now=Date.now()}={}){
  const resultId=hash(JSON.stringify({observations,progress,meta,jobs})),resultRoot=join(outputDir,'data/results',resultId),eventFiles=[];
  for(let i=0;i<observations.length;i+=2000){const file='events-'+i/2000+'.json';eventFiles.push(file);json(join(resultRoot,file),observations.slice(i,i+2000))}
  json(join(resultRoot,'progress.json'),progress);
+ json(join(outputDir,'data/intelligence.json'),intelligenceSnapshot(sqlite,{now:Math.floor(now/1000)}));
  const manifest={schemaVersion:1,generatedAt:Math.floor(now/1000),asOf:Math.floor(now/1000),collector:'publisher-computer',catalogPath:'data/catalog/'+catalogId+'/',resultPath:'data/results/'+resultId+'/',eventFiles,observationCount:observations.length,coverage:{addresses:directory.addresses,entities:directory.entities.length,checked:progress.length},categories:directory.categories,jobs,health:meta,window:{start:START},fork:{height:FORK,hash:FORK_HASH,sharedHeight:SHARED_HEIGHT,sharedHash:SHARED_HASH,timestamp:1788070477}};
  let previous;try{previous=JSON.parse(readFileSync(join(outputDir,'data/manifest.json'),'utf8'))}catch{}
  // Keep a prior generation available for readers that loaded its manifest just before publication.
